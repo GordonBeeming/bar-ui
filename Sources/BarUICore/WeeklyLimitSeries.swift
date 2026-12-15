@@ -11,11 +11,35 @@ public struct WeeklyLimitSeries: Identifiable, Sendable {
         let grouped = Dictionary(grouping: histories.filter(isWeekly), by: \.account)
         return grouped.map { account, histories in
             let dates = starts.filter { $0.app == account.app }.map { Date(unixNano: $0.timeUnixNano) }
-            let segments = histories.flatMap {
-                LimitHistoryRow.segments(of: $0.utilization, trackingStarts: dates)
+            let segments = runs(histories).flatMap {
+                LimitHistoryRow.segments(of: $0, trackingStarts: dates)
             }
-            return Self(account: account, segments: segments.sorted { ($0.first?.date ?? .distantPast) < ($1.first?.date ?? .distantPast) })
+            return Self(account: account, segments: segments)
         }.sorted { $0.account < $1.account }
+    }
+
+    private static func runs(_ histories: [LimitHistory]) -> [[ArchivedSample]] {
+        guard histories.count > 1 else { return histories.map(\.utilization) }
+
+        // A fallback ID can recur. Prefer the explicit duration when both
+        // descriptors report the same instant.
+        var byTime: [Int64: (id: String, sample: ArchivedSample)] = [:]
+        for history in histories {
+            for sample in history.utilization {
+                if history.limit.id == "credits:weekly", byTime[sample.timeUnixNano] != nil { continue }
+                byTime[sample.timeUnixNano] = (history.limit.id, sample)
+            }
+        }
+        var runs: [[ArchivedSample]] = []
+        var previous: String?
+        for entry in byTime.values.sorted(by: { $0.sample.timeUnixNano < $1.sample.timeUnixNano }) {
+            if entry.id != previous {
+                runs.append([])
+                previous = entry.id
+            }
+            runs[runs.count - 1].append(entry.sample)
+        }
+        return runs
     }
 
     private static func isWeekly(_ history: LimitHistory) -> Bool {

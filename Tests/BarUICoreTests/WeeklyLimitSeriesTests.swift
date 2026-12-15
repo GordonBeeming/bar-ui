@@ -24,6 +24,24 @@ struct WeeklyLimitSeriesTests {
         }
     }
 
+    @Test("Returning to Grok’s weekly fallback never joins points across another limit ID")
+    func alternatingWeeklyIDs() throws {
+        func history(_ id: String, _ minutes: [Int64], _ value: Double) -> LimitHistory {
+            let samples = minutes.map { ArchivedSample(timeUnixNano: $0 * 60_000_000_000, value: value) }
+            let limit = LimitDescriptor(id: id, name: "Weekly", windowDurationMinutes: nil, modelID: nil)
+            return LimitHistory(app: .grokBar, limit: limit, utilization: samples, latest: samples.last, resets: [])
+        }
+        let fallback = history("credits:weekly", [0, 10, 15], 25)
+        let explicit = history("credits:10080", [5, 10], 70)
+        for histories in [[fallback, explicit], [explicit, fallback]] {
+            let lines = WeeklyLimitSeries.series(from: histories, starts: [])
+            #expect(lines.count == 1)
+            let line = try #require(lines.first)
+            #expect(line.segments.map(\.count) == [1, 2, 1])
+            #expect(line.usage(at: Date(timeIntervalSince1970: 600)) == 70)
+        }
+    }
+
     @MainActor
     @Test("A shorter range clips each account independently and preserves isolated samples")
     func rangeAndAccounts() async throws {
