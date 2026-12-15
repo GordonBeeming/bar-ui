@@ -37,7 +37,7 @@ struct ContentView: View {
             .safeAreaInset(edge: .bottom) {
                 ImportStatusFooter(lastImportedAt: archive.overview?.lastImportedAt, archiveFailure: archive.failure)
             }
-            .navigationSplitViewColumnWidth(min: 200, ideal: 232, max: 300)
+            .navigationSplitViewColumnWidth(min: 200, ideal: 270, max: 360)
         } detail: {
             detail(for: selection ?? .initial)
         }

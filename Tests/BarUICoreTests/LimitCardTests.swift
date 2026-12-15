@@ -43,6 +43,7 @@ struct LimitCardTests {
         ])
         #expect(cards.map(\.appName) == ["ClaudeBar", "ClaudeBar", "CodexBar"])
         #expect(cards.map(\.windowName) == ["Weekly (all models)", "Weekly · Fable", "Weekly"])
+        #expect(cards.map(\.isModelSpecific) == [false, true, false])
         #expect(cards.map(\.percentUsed) == [61, 19, 19])
     }
 

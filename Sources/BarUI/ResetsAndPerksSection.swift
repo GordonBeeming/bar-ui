@@ -11,8 +11,8 @@ struct ResetsAndPerksSection: View {
     let now: Date
     /// The Tokens chart's span, so this chart's days sit under the same days.
     let tokensDomain: ClosedRange<Date>?
-    /// The page's own range control; nil on the Overview, where the Tokens
-    /// chart's control drives both sections.
+    /// The page's own range control; nil on the Overview, where all
+    /// charts share a range.
     var rangeSelection: Binding<TimeRange>?
 
     private var shown: [OverviewEvent] {

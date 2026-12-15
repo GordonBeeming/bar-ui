@@ -9,6 +9,12 @@ struct StackedTokensChart: View {
     let usage: TokenUsage
     let unit: Calendar.Component
     var compact = false
+    var includeCache = true
+
+    private var kinds: [TokenKind] {
+        includeCache ? TokenKind.allCases : [.newInput, .output]
+    }
+
     /// How a series is named in the hover callout.
     var label: (BarAppAccount) -> String = { $0.app.displayName }
 
@@ -28,7 +34,7 @@ struct StackedTokensChart: View {
     var body: some View {
         Chart {
             ForEach(usage.buckets, id: \.start) { bucket in
-                ForEach(TokenKind.allCases, id: \.self) { kind in
+                ForEach(kinds, id: \.self) { kind in
                     if let tokens = bucket.tokensByKind[kind], tokens > 0 {
                         BarMark(
                             x: .value("Time", bucket.start, unit: unit),
@@ -47,8 +53,8 @@ struct StackedTokensChart: View {
         .chartXSelection(value: $pointerDate)
         .edgeSafeTimeAxis(unit: unit, span: usage.timeDomain(component: unit), desiredCount: compact ? 4 : 6)
         .chartForegroundStyleScale(
-            domain: TokenKind.allCases.map(\.label),
-            range: TokenKind.allCases.map(\.color)
+            domain: kinds.map(\.label),
+            range: kinds.map(\.color)
         )
         .chartLegend(compact ? .hidden : .automatic)
         .tokensXDomain(usage.timeDomain(component: unit))
@@ -67,13 +73,17 @@ struct StackedTokensChart: View {
         ChartCallout {
             Text(bucket.rangeText(component: unit))
                 .fontWeight(.semibold)
-            ForEach(TokenKind.allCases.reversed(), id: \.self) { kind in
+            ForEach(kinds.reversed(), id: \.self) { kind in
                 if let tokens = bucket.tokensByKind[kind], tokens > 0 {
                     Text("\(kind.label): \(tokens.formatted())")
                 }
             }
-            Text("Total: \(bucket.tokensByKind.values.reduce(0, +).formatted())")
+            let visibleTotal = kinds.reduce(Int64(0)) { $0 + (bucket.tokensByKind[$1] ?? 0) }
+            Text(includeCache ? "Total: \(visibleTotal.formatted())" : "Excluding cache reads: \(visibleTotal.formatted())")
                 .fontWeight(.semibold)
+            if !includeCache {
+                Text("Account totals include cache reads").fontWeight(.medium)
+            }
             ForEach(bucket.tokensByAccount.keys.sorted(), id: \.self) { account in
                 if let tokens = bucket.tokensByAccount[account], tokens > 0 {
                     Text("\(label(account)): \(tokens.formatted())")

@@ -9,7 +9,7 @@ struct ChartCallout<Content: View>: View {
         VStack(alignment: .leading, spacing: 2) {
             content
         }
-        .font(.caption)
+        .font(.callout)
         .monospacedDigit()
         .padding(.horizontal, 8)
         .padding(.vertical, 5)

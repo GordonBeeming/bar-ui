@@ -8,28 +8,29 @@ struct TokensSection: View {
     let overview: LimitsOverview
     let now: Date
 
-    @Binding var range: TimeRange
+    let range: TimeRange
+    @State private var includeCache = true
 
     var body: some View {
         let usage = overview.tokenUsage(range: range, now: now)
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Tokens over time")
-                    .font(.headline)
+                Text("Tokens over time").font(.title2.bold())
                 Spacer()
-                Picker("Range", selection: $range) {
-                    ForEach(TimeRange.allCases) { range in
-                        Text(range.label).tag(range)
+                Toggle("Show cache reads on chart", isOn: $includeCache)
+            }
+            TokensChart(usage: usage, range: range, overview: overview, includeCache: includeCache)
+
+            TokenTiles(usage: usage)
+            if !usage.totalByAccount.isEmpty {
+                DisclosureGroup("Tokens by account") {
+                    ForEach(usage.totalByAccount.keys.sorted()) { account in
+                        LabeledContent(overview.seriesLabel(of: account)) {
+                            Text((usage.totalByAccount[account] ?? 0).formatted()).monospacedDigit()
+                        }
                     }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
             }
-
-            TokensChart(usage: usage, range: range, overview: overview)
-
-            TokenTiles(usage: usage, overview: overview)
         }
     }
 }
@@ -38,6 +39,7 @@ private struct TokensChart: View {
     let usage: TokenUsage
     let range: TimeRange
     let overview: LimitsOverview
+    let includeCache: Bool
 
     var body: some View {
         if usage.total == 0 {
@@ -47,17 +49,19 @@ private struct TokensChart: View {
                 description: Text("Tokens your Bar Apps count show up here.")
             )
             .frame(height: 220)
-        } else {
-            StackedTokensChart(usage: usage, unit: range.bucketComponent, label: overview.seriesLabel(of:))
+        } else if !includeCache && usage.cacheRead == usage.total {
+            ContentUnavailableView("Only cache reads in this range", systemImage: "chart.bar")
                 .frame(height: 220)
-                .accessibilityLabel("Tokens over time, stacked by cache reads, input and output")
+        } else {
+            StackedTokensChart(usage: usage, unit: range.bucketComponent, includeCache: includeCache, label: overview.seriesLabel(of:))
+                .frame(height: 220)
+                .accessibilityLabel(includeCache ? "Tokens over time, stacked by cache reads, input and output" : "Input and output tokens over time")
         }
     }
 }
 
 private struct TokenTiles: View {
     let usage: TokenUsage
-    let overview: LimitsOverview
 
     private let columns = [GridItem(.adaptive(minimum: 220), spacing: 16, alignment: .top)]
 
@@ -66,9 +70,7 @@ private struct TokenTiles: View {
             TokenTile(
                 title: "Total tokens",
                 value: DisplayFormat.tokens(usage.total),
-                detail: usage.totalByAccount.keys.sorted()
-                    .compactMap { account in usage.totalByAccount[account].map { "\(overview.seriesLabel(of: account)) \(DisplayFormat.tokens($0))" } }
-                    .joined(separator: " · ")
+                detail: "Includes cache reads"
             )
             TokenTile(
                 title: "Output tokens",
@@ -94,15 +96,15 @@ private struct TokenTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
             Text(value)
                 .font(.system(size: 28, weight: .bold))
                 .monospacedDigit()
             Text(detail.isEmpty ? " " : detail)
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)

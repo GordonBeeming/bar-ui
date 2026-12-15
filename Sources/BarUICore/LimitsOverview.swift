@@ -13,6 +13,7 @@ public final class LimitsOverview {
     public private(set) var tokenSamples: [TokenSample] = []
     private var availableNow: [AvailablePerk] = []
     private var goneEver: [GonePerk] = []
+    private var weeklyHistories: [WeeklyLimitSeries.History] = []
     private var allEvents: [OverviewEvent] = []
     public private(set) var states: [BarApp: TrackingState] = [:]
     /// Every Account with Limits or tokens in the Archive.
@@ -60,6 +61,10 @@ public final class LimitsOverview {
             // old files on retention, so it is imported before it's lost.
             status.state == .notInstalled ? nil : status.telemetryFolder
         }
+    }
+
+    public func weeklyLimits(range: TimeRange, now: Date) -> [WeeklyLimitSeries] {
+        weeklyHistories.compactMap { $0.visible(in: range, now: now) }
     }
 
     public func cards(now: Date) -> [LimitCard] {
@@ -230,14 +235,17 @@ public final class LimitsOverview {
             for account in accounts {
                 histories += try await archive.limitHistories(of: account.app, account: account.accountID, since: since)
             }
+            let starts = try await archive.trackingStarts(since: since)
             allEvents = OverviewEvent.timeline(
                 histories: histories,
                 limitEvents: try await archive.limitLifecycleEvents(since: since),
-                trackingStarts: try await archive.trackingStarts(since: since),
+                trackingStarts: starts,
                 perkAvailable: try await archive.perkAvailableEvents(since: since),
                 gonePerks: goneEver.filter { perk in since.map { perk.goneAt >= $0 } ?? true }
             )
+            weeklyHistories = WeeklyLimitSeries.histories(from: histories, starts: starts)
         } catch {
+            weeklyHistories = []
             problems.append(error.localizedDescription)
         }
 

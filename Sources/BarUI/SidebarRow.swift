@@ -29,9 +29,16 @@ struct SidebarRow: View {
             .accessibilityElement(children: .combine)
         case .account(let account):
             Label {
-                Text(accountTitle ?? item.title)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                let title = accountTitle ?? item.title
+                ViewThatFits(in: .horizontal) {
+                    Text(title).fixedSize()
+                    Text(title.replacingOccurrences(of: "@", with: "\n@"))
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                }
+                .font(.callout)
+                .help(title)
+                .accessibilityLabel(title)
             } icon: {
                 Circle()
                     .fill(account.app.brandColor(step: accountStep))
@@ -65,16 +72,18 @@ private struct TrackingStateLabel: View {
     }
 }
 
-private struct BarAppTile: View {
+struct BarAppTile: View {
     let app: BarApp
+    var step = 0
+    var size: CGFloat = 18
 
     var body: some View {
         RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(app.brandColor)
-            .frame(width: 18, height: 18)
+            .fill(app.brandColor(step: step))
+            .frame(width: size, height: size)
             .overlay {
                 Image(systemName: app.systemImage)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: size * 0.55, weight: .bold))
                     .foregroundStyle(app.symbolColor)
             }
             .accessibilityHidden(true)
