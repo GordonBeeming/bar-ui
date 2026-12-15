@@ -13,7 +13,7 @@ public final class LimitsOverview {
     public private(set) var tokenSamples: [TokenSample] = []
     private var availableNow: [AvailablePerk] = []
     private var goneEver: [GonePerk] = []
-    private var weeklySeries: [WeeklyLimitSeries] = []
+    private var weeklyHistories: [WeeklyLimitSeries.History] = []
     private var allEvents: [OverviewEvent] = []
     public private(set) var states: [BarApp: TrackingState] = [:]
     /// Every Account with Limits or tokens in the Archive.
@@ -64,7 +64,7 @@ public final class LimitsOverview {
     }
 
     public func weeklyLimits(range: TimeRange, now: Date) -> [WeeklyLimitSeries] {
-        weeklySeries.compactMap { $0.visible(in: range, now: now) }
+        weeklyHistories.compactMap { $0.visible(in: range, now: now) }
     }
 
     public func cards(now: Date) -> [LimitCard] {
@@ -243,9 +243,9 @@ public final class LimitsOverview {
                 perkAvailable: try await archive.perkAvailableEvents(since: since),
                 gonePerks: goneEver.filter { perk in since.map { perk.goneAt >= $0 } ?? true }
             )
-            weeklySeries = WeeklyLimitSeries.series(from: histories, starts: starts)
+            weeklyHistories = WeeklyLimitSeries.histories(from: histories, starts: starts)
         } catch {
-            weeklySeries = []
+            weeklyHistories = []
             problems.append(error.localizedDescription)
         }
 

@@ -3,18 +3,34 @@ import Foundation
 public struct WeeklyLimitSeries: Identifiable, Sendable {
     public let account: BarAppAccount
     public var id: String { account.id }
-    public private(set) var segments: [[LimitHistoryRow.Point]]
+    public let segments: [[LimitHistoryRow.Point]]
 
-    static func series(from histories: [LimitHistory], starts: [TrackingStartedEvent]) -> [Self] {
+    struct History {
+        let account: BarAppAccount
+        let runs: [[ArchivedSample]]
+        let trackingStarts: [Date]
+
+        // The archive can serve a longer range to another window. Only
+        // visible samples should determine the typical sampling interval.
+        func visible(in range: TimeRange, now: Date) -> WeeklyLimitSeries? {
+            let floor = range.start(now: now)?.unixNano ?? Int64.min
+            let ceiling = now.unixNano
+            let segments = runs.flatMap { run in
+                let samples = run.filter { $0.timeUnixNano >= floor && $0.timeUnixNano <= ceiling }
+                return LimitHistoryRow.segments(of: samples, trackingStarts: trackingStarts)
+            }
+            guard !segments.isEmpty else { return nil }
+            return WeeklyLimitSeries(account: account, segments: segments.map(WeeklyLimitSeries.compact))
+        }
+    }
+
+    static func histories(from histories: [LimitHistory], starts: [TrackingStartedEvent]) -> [History] {
         // Grok can switch between a weekly type and an explicit duration.
         // Keep one legend entry without connecting runs across the ID change.
         let grouped = Dictionary(grouping: histories.filter(isWeekly), by: \.account)
         return grouped.map { account, histories in
             let dates = starts.filter { $0.app == account.app }.map { Date(unixNano: $0.timeUnixNano) }
-            let segments = runs(histories).flatMap {
-                LimitHistoryRow.segments(of: $0, trackingStarts: dates)
-            }
-            return Self(account: account, segments: segments)
+            return History(account: account, runs: runs(histories), trackingStarts: dates)
         }.sorted { $0.account < $1.account }
     }
 
@@ -74,23 +90,14 @@ public struct WeeklyLimitSeries: Identifiable, Sendable {
         return nil
     }
 
-    // Another window can be showing a longer range. Trim before dropping
-    // redundant points so a flat stretch still starts at its first visible sample.
-    func visible(in range: TimeRange, now: Date) -> Self? {
-        let start = range.start(now: now) ?? .distantPast
-        var result = self
-        result.segments = segments.compactMap { segment in
-            let points = segment.drop { $0.date < start }.prefix { $0.date <= now }
-            guard !points.isEmpty else { return nil }
-            return points.indices.compactMap { i in
-                if i > points.startIndex, i + 1 < points.endIndex,
-                   points[i - 1].percent == points[i].percent,
-                   points[i].percent == points[i + 1].percent {
-                    return nil
-                }
-                return points[i]
+    private static func compact(_ points: [LimitHistoryRow.Point]) -> [LimitHistoryRow.Point] {
+        points.indices.compactMap { i in
+            if i > 0, i + 1 < points.count,
+               points[i - 1].percent == points[i].percent,
+               points[i].percent == points[i + 1].percent {
+                return nil
             }
+            return points[i]
         }
-        return result.segments.isEmpty ? nil : result
     }
 }

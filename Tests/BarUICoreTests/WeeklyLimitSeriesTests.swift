@@ -20,7 +20,7 @@ struct WeeklyLimitSeriesTests {
             let limit = LimitDescriptor(id: id, name: "Weekly", windowDurationMinutes: id == "credits:weekly" ? nil : 10080, modelID: nil)
             let sample = ArchivedSample(timeUnixNano: 1, value: 50)
             let history = LimitHistory(app: app, limit: limit, utilization: [sample], latest: sample, resets: [])
-            #expect(WeeklyLimitSeries.series(from: [history], starts: []).count == (expected ? 1 : 0), "Limit \(id)")
+            #expect(WeeklyLimitSeries.histories(from: [history], starts: []).count == (expected ? 1 : 0), "Limit \(id)")
         }
     }
 
@@ -34,12 +34,30 @@ struct WeeklyLimitSeriesTests {
         let fallback = history("credits:weekly", [0, 10, 15], 25)
         let explicit = history("credits:10080", [5, 10], 70)
         for histories in [[fallback, explicit], [explicit, fallback]] {
-            let lines = WeeklyLimitSeries.series(from: histories, starts: [])
+            let lines = WeeklyLimitSeries.histories(from: histories, starts: [])
             #expect(lines.count == 1)
-            let line = try #require(lines.first)
+            let line = try #require(lines.first?.visible(in: .all, now: Date(timeIntervalSince1970: 1000)))
             #expect(line.segments.map(\.count) == [1, 2, 1])
             #expect(line.usage(at: Date(timeIntervalSince1970: 600)) == 70)
         }
+    }
+
+    @Test("An older sampling cadence cannot change the gaps in the displayed day")
+    func rangeLocalGaps() throws {
+        let now = Date(timeIntervalSince1970: 1_791_791_400)
+        func day(_ hours: [Int]) throws -> WeeklyLimitSeries {
+            let samples = hours.map {
+                ArchivedSample(timeUnixNano: now.addingTimeInterval(-Double($0) * 3600).unixNano, value: 40)
+            }
+            let limit = LimitDescriptor(id: "weekly_all", name: "Weekly", windowDurationMinutes: 10080, modelID: nil)
+            let history = LimitHistory(app: .claudeBar, limit: limit, utilization: samples, latest: samples.last, resets: [])
+            let raw = WeeklyLimitSeries.histories(from: [history], starts: [])
+            return try #require(raw.first?.visible(in: .day, now: now))
+        }
+        let longer = try day([30, 29, 28, 27, 6, 0])
+        let shorter = try day([6, 0])
+        #expect(longer.segments == shorter.segments)
+        #expect(longer.usage(at: now.addingTimeInterval(-10800)) == 40)
     }
 
     @MainActor
