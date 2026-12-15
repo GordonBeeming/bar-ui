@@ -19,7 +19,7 @@ struct PaceLabel: View {
         } icon: {
             Image(systemName: icon)
         }
-        .font(.caption)
+        .font(emphasised ? .callout : .caption)
         .monospacedDigit()
         .fontWeight(emphasised ? .semibold : .regular)
         .foregroundStyle(tint)

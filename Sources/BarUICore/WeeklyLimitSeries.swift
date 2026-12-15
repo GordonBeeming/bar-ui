@@ -1,0 +1,61 @@
+import Foundation
+
+public struct WeeklyLimitSeries: Identifiable, Sendable {
+    public let account: BarAppAccount
+    public var id: String { account.id }
+    public private(set) var segments: [[LimitHistoryRow.Point]]
+
+    static func series(from histories: [LimitHistory], starts: [TrackingStartedEvent]) -> [Self] {
+        // Grok can switch between a weekly type and an explicit duration.
+        // Keep one legend entry without connecting runs across the ID change.
+        let grouped = Dictionary(grouping: histories.filter(isWeekly), by: \.account)
+        return grouped.map { account, histories in
+            let dates = starts.filter { $0.app == account.app }.map { Date(unixNano: $0.timeUnixNano) }
+            let segments = histories.flatMap {
+                LimitHistoryRow.segments(of: $0.utilization, trackingStarts: dates)
+            }
+            return Self(account: account, segments: segments.sorted { ($0.first?.date ?? .distantPast) < ($1.first?.date ?? .distantPast) })
+        }.sorted { $0.account < $1.account }
+    }
+
+    private static func isWeekly(_ history: LimitHistory) -> Bool {
+        // Scoped limits can have the same duration and no model ID (Fable).
+        guard history.limit.modelID == nil, !history.utilization.isEmpty else { return false }
+        switch (history.app, history.limit.id) {
+        case (.claudeBar, "weekly_all"), (.codexBar, "codex:10080"),
+             (.grokBar, "credits:10080"), (.grokBar, "credits:weekly"):
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// The last observed level at the pointer, never carried across a tracking gap.
+    public func usage(at date: Date) -> Double? {
+        for run in segments {
+            guard let first = run.first, let last = run.last, first.date <= date, date <= last.date else { continue }
+            return run.last { $0.date <= date }?.percent
+        }
+        return nil
+    }
+
+    // Another window can be showing a longer range. Trim before dropping
+    // redundant points so a flat stretch still starts at its first visible sample.
+    func visible(in range: TimeRange, now: Date) -> Self? {
+        let start = range.start(now: now) ?? .distantPast
+        var result = self
+        result.segments = segments.compactMap { segment in
+            let points = segment.drop { $0.date < start }.prefix { $0.date <= now }
+            guard !points.isEmpty else { return nil }
+            return points.indices.compactMap { i in
+                if i > points.startIndex, i + 1 < points.endIndex,
+                   points[i - 1].percent == points[i].percent,
+                   points[i].percent == points[i + 1].percent {
+                    return nil
+                }
+                return points[i]
+            }
+        }
+        return result.segments.isEmpty ? nil : result
+    }
+}

@@ -122,7 +122,7 @@ public struct LimitHistoryRow: Sendable, Hashable, Identifiable {
         return unit(minutes, "minute")
     }
 
-    private static func segments(of samples: [ArchivedSample], trackingStarts: [Date]) -> [[Point]] {
+    static func segments(of samples: [ArchivedSample], trackingStarts: [Date]) -> [[Point]] {
         guard samples.count > 1 else {
             return samples.isEmpty ? [] : [samples.map(point)]
         }

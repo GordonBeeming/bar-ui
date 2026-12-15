@@ -56,7 +56,8 @@ struct OverviewView: View {
                         ProblemLabel(problem: problem)
                     }
                     LimitsStrip(cards: cards, overview: overview)
-                    TokensSection(overview: overview, now: now, range: $range)
+                    WeeklyLimitsChart(overview: overview, now: now, range: $range)
+                    TokensSection(overview: overview, now: now, range: range)
                     ResetsAndPerksSection(
                         overview: overview,
                         events: overview.events(range: range, now: now),
@@ -87,18 +88,7 @@ private struct LimitsStrip: View {
     let cards: [LimitCard]
     let overview: LimitsOverview
 
-    /// Only an app with several Accounts needs to say which one a card is.
-    private func accountLabel(of card: LimitCard) -> String? {
-        overview.accounts.filter { $0.app == card.app }.count > 1 ? overview.label(of: card.account) : nil
-    }
-
-    /// One card saying its Account makes every card keep the line, so the
-    /// rows of the grid stay level.
-    private var hasAccountLine: Bool {
-        cards.contains { accountLabel(of: $0) != nil }
-    }
-
-    private let columns = [GridItem(.adaptive(minimum: 220), spacing: 16, alignment: .top)]
+    @State private var showModels = false
 
     var body: some View {
         if cards.isEmpty {
@@ -109,102 +99,109 @@ private struct LimitsStrip: View {
             )
             .frame(height: 160)
         } else {
-            LazyVGrid(columns: columns, alignment: .leading, spacing: 16) {
-                ForEach(cards) { card in
-                    LimitCardView(
-                        card: card,
-                        accountLabel: accountLabel(of: card),
-                        reservesAccountLine: hasAccountLine,
-                        step: overview.colorStep(of: card.account)
-                    )
+            let plans = cards.filter { !$0.isModelSpecific }
+            let models = cards.filter(\.isModelSpecific)
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Current limits").font(.title2.bold())
+                if !plans.isEmpty {
+                    rows(plans)
+                }
+                if !models.isEmpty {
+                    DisclosureGroup(isExpanded: $showModels) {
+                        rows(models).padding(.top, 8)
+                    } label: {
+                        HStack {
+                            Text("Model limits (\(models.count))").fontWeight(.medium)
+                            if let highest = models.max(by: { $0.utilization < $1.utilization }),
+                               let warning = highest.severity.label {
+                                Text("\(warning) · \(highest.percentUsed)% used")
+                                    .foregroundStyle(highest.severity.labelColor)
+                            }
+                        }
+                    }
                 }
             }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Current limits")
         }
+    }
+
+    private func rows(_ limits: [LimitCard]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(limits) { card in
+                if card.id != limits.first?.id { Divider() }
+                LimitRow(card: card, overview: overview)
+                    .padding(.vertical, 9)
+            }
+        }
+        .padding(.horizontal, 16)
+        .background(.quaternary.opacity(0.35), in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
-private struct LimitCardView: View {
+private struct LimitRow: View {
     let card: LimitCard
-    /// The Account's label, when its Bar App has more than one.
-    let accountLabel: String?
-    let reservesAccountLine: Bool
-    let step: Int
-
-    private var seriesLabel: String {
-        accountLabel.map { "\(card.appName) · \($0)" } ?? card.appName
-    }
-
-    private static let resetFormat = Date.FormatStyle(date: .abbreviated, time: .shortened)
+    let overview: LimitsOverview
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Circle()
-                    .fill(card.app.brandColor(step: step))
-                    .frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-                Text(card.appName)
-                    .fontWeight(.semibold)
-                Text("· \(card.windowName)")
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                identity.frame(width: 270, alignment: .leading)
+                usage.frame(minWidth: 180)
+                pace.frame(width: 124, alignment: .leading)
+                reset.frame(width: 212, alignment: .leading)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
-
-            if reservesAccountLine {
-                Text(accountLabel ?? " ")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .padding(.top, -6)
-            }
-
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(DisplayFormat.points(card.percentUsed))
-                    .font(.system(size: 34, weight: .bold))
-                    .monospacedDigit()
-                Text("used")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                if let label = card.severity.label {
-                    Text(label)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(card.severity.labelColor)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    identity
+                    Spacer()
+                    pace
                 }
+                usage
+                reset
             }
-
-            LimitMeter(fraction: card.utilization / 100, color: card.severity.meterColor(for: card.app, step: step), paceMark: card.windowElapsed)
-                .accessibilityLabel("\(seriesLabel) \(card.windowName) used")
-                .accessibilityValue(DisplayFormat.points(card.percentUsed))
-
-            // The cards sit side by side, so a Limit with no pace reading yet
-            // keeps the line's space: every card stays the same height and the
-            // reset lines stay level.
-            if let pace = card.paceText, let gap = card.paceGap {
-                PaceLabel(text: pace, gap: gap)
-            } else {
-                PaceLabel(text: "0% headroom", gap: 0)
-                    .hidden()
-                    .accessibilityHidden(true)
-            }
-            Text(card.resetDetailText)
-                .font(.caption)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(.separator, lineWidth: 1)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    private var step: Int { overview.colorStep(of: card.account) }
+
+    private var identity: some View {
+        HStack(spacing: 10) {
+            BarAppTile(app: card.app, step: step, size: 26)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(Text(card.appName).bold()) · \(card.windowName)")
+                if overview.accounts.filter({ $0.app == card.app }).count > 1 {
+                    Text(overview.label(of: card.account)).textSelection(.enabled)
+                }
+            }
+        }
+    }
+
+    private var usage: some View {
+        HStack(spacing: 12) {
+            Text(DisplayFormat.points(card.percentUsed))
+                .font(.title2.bold()).monospacedDigit()
+                .frame(minWidth: 54, alignment: .trailing)
+                .accessibilityLabel("\(card.percentUsed)% used")
+            LimitMeter(fraction: card.utilization / 100, color: card.severity.meterColor(for: card.app, step: step),
+                       paceMark: card.windowElapsed, height: 8)
+                .help("The tick marks how much of the limit period has elapsed.")
+        }
+    }
+
+    private var pace: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let label = card.severity.label {
+                Text(label).bold().foregroundStyle(card.severity.labelColor)
+            }
+            if let text = card.paceText, let gap = card.paceGap {
+                PaceLabel(text: text, gap: gap, emphasised: true)
+            }
+        }
+    }
+
+    private var reset: some View {
+        Text(card.resetDetailText.replacingOccurrences(of: " · in ", with: "\nin "))
+            .monospacedDigit()
+            .fixedSize(horizontal: false, vertical: true)
     }
 }

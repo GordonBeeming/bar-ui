@@ -15,7 +15,7 @@ struct ModelTokensSection: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Tokens by model")
-                    .font(.headline)
+                    .font(.title2.bold())
                 Spacer()
                 Picker("Range", selection: $range) {
                     ForEach(TimeRange.allCases) { range in
@@ -57,30 +57,9 @@ private struct ModelTokensGrid: View {
     let table: ModelTokensTable
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Grid(alignment: .trailing, horizontalSpacing: 20, verticalSpacing: 8) {
-                GridRow {
-                    Text("Model").gridColumnAlignment(.leading)
-                    ForEach(table.columns, id: \.self) { type in
-                        Text(Self.label(for: type))
-                    }
-                    Text("Total")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-                Divider()
-
-                ForEach(table.rows, id: \.model) { row in
-                    line(row)
-                }
-
-                Divider()
-
-                line(table.totals)
-                    .fontWeight(.semibold)
-            }
-            .monospacedDigit()
+        ViewThatFits(in: .horizontal) {
+            grid
+            ScrollView(.horizontal) { grid.fixedSize(horizontal: true, vertical: false) }
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
@@ -90,6 +69,32 @@ private struct ModelTokensGrid: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .strokeBorder(.separator, lineWidth: 1)
         }
+    }
+
+    private var grid: some View {
+        Grid(alignment: .trailing, horizontalSpacing: 20, verticalSpacing: 8) {
+            GridRow {
+                Text("Model").gridColumnAlignment(.leading)
+                ForEach(table.columns, id: \.self) { type in
+                    Text(Self.label(for: type))
+                }
+                Text("Total")
+            }
+            .font(.callout)
+            .foregroundStyle(.secondary)
+
+            Divider()
+
+            ForEach(table.rows, id: \.model) { row in
+                line(row)
+            }
+
+            Divider()
+
+            line(table.totals)
+                .fontWeight(.semibold)
+        }
+        .monospacedDigit()
     }
 
     private func line(_ row: ModelTokensTable.Row) -> some View {

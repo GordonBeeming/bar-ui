@@ -27,6 +27,7 @@ public struct LimitCard: Sendable, Hashable, Identifiable {
     public let app: BarApp
     public let accountID: String
     public let limitID: String
+    public let isModelSpecific: Bool
     public let windowName: String
     public let utilization: Double
     public let percentUsed: Int
@@ -71,6 +72,7 @@ public struct LimitCard: Sendable, Hashable, Identifiable {
         app = limit.app
         accountID = limit.accountID
         limitID = limit.limit.id
+        isModelSpecific = limit.limit.modelID != nil || limit.limit.id.hasPrefix("weekly_scoped:")
         windowName = limit.limit.name
         utilization = limit.utilization
         percentUsed = Int(limit.utilization.rounded())

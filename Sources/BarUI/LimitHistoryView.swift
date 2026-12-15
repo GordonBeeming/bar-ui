@@ -80,7 +80,7 @@ private struct LimitHistoryRowView: View {
                     Text(row.name)
                         .fontWeight(.semibold)
                     Text(row.windowText)
-                        .font(.caption)
+                        .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -93,7 +93,7 @@ private struct LimitHistoryRowView: View {
             }
 
             chart
-                .frame(height: 140)
+                .frame(height: 175)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
@@ -115,7 +115,7 @@ private struct LimitHistoryRowView: View {
                 .font(.title3.weight(.semibold))
                 .monospacedDigit()
             Text(caption)
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
         }
         .padding(.leading, 12)
