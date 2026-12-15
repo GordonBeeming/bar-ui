@@ -19,6 +19,7 @@ private struct WeeklyLimitsPlot: View {
     @Binding var range: TimeRange
     @State private var selected: BarAppAccount?
     @State private var pointer: Date?
+    @State private var plotWidth: CGFloat = 1_000
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -38,19 +39,19 @@ private struct WeeklyLimitsPlot: View {
 
             if let earliest = series.compactMap({ $0.segments.first?.first?.date }).min() {
                 let start = range.start(now: now) ?? min(earliest, now.addingTimeInterval(-1))
+                let visible = series.filter { selected == nil || selected == $0.account }
                 Chart {
-                    ForEach(series) { line in
-                        if selected == nil || selected == line.account {
-                            marks(for: line)
-                        }
+                    ForEach(visible) { line in
+                        marks(for: line)
                     }
-                    if let pointer {
+                    if let date = pointer {
+                        let reach = 5 * now.timeIntervalSince(start) / max(1, plotWidth)
+                        let pointer = WeeklyLimitSeries.hoverDate(date, in: visible, reach: reach)
                         HoverRule(date: pointer, extent: start...now) {
                             ChartCallout {
                                 Text(pointer.formatted(date: .abbreviated, time: .shortened)).bold()
-                                ForEach(series) { line in
-                                    if selected == nil || selected == line.account,
-                                       let value = line.usage(at: pointer) {
+                                ForEach(visible) { line in
+                                    if let value = line.usage(at: pointer) {
                                         HStack {
                                             Circle().fill(color(for: line.account)).frame(width: 8, height: 8)
                                             Text(overview.seriesLabel(of: line.account))
@@ -62,6 +63,9 @@ private struct WeeklyLimitsPlot: View {
                             }
                         }
                     }
+                }
+                .chartPlotStyle { plot in
+                    plot.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { plotWidth = $0 }
                 }
                 .chartXSelection(value: $pointer)
                 .edgeSafeTimeAxis(unit: range.bucketComponent, span: start...now)
@@ -139,6 +143,7 @@ private struct WeeklyLimitsPlot: View {
                         y: .value("Used", point.percent),
                         series: .value("Account", "\(line.id)/\(index)")
                     )
+                    .interpolationMethod(.stepEnd)
                     .lineStyle(StrokeStyle(lineWidth: 2.5, lineJoin: .round))
                     .foregroundStyle(color)
                     .accessibilityLabel("\(label), \(point.date.formatted())")

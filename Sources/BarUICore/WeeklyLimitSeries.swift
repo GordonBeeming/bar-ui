@@ -30,6 +30,17 @@ public struct WeeklyLimitSeries: Identifiable, Sendable {
         }
     }
 
+    /// Snap the entire readout to a visible dot so the timestamp and all
+    /// accounts refer to the same instant, even across tracking gaps.
+    public static func hoverDate(_ date: Date, in lines: [Self], reach: TimeInterval) -> Date {
+        let dots = lines.flatMap { line in
+            line.segments.compactMap { $0.count == 1 ? $0.first?.date : nil }
+        }
+        guard let closest = dots.min(by: { abs($0.timeIntervalSince(date)) < abs($1.timeIntervalSince(date)) }),
+              abs(closest.timeIntervalSince(date)) <= reach else { return date }
+        return closest
+    }
+
     /// The last observed level at the pointer, never carried across a tracking gap.
     public func usage(at date: Date) -> Double? {
         for run in segments {

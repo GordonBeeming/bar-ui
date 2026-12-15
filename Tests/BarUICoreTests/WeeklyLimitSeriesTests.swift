@@ -50,6 +50,11 @@ struct WeeklyLimitSeriesTests {
         #expect(account.usage(at: now.addingTimeInterval(-300)) == 2)
         #expect(account.usage(at: now) == nil)
         let day = overview.weeklyLimits(range: .day, now: now).sorted { $0.account < $1.account }
+        let nearDot = now.addingTimeInterval(-295)
+        let snapped = WeeklyLimitSeries.hoverDate(nearDot, in: day, reach: 10)
+        #expect(snapped == now.addingTimeInterval(-300))
+        #expect(day.last?.usage(at: snapped) == 70)
+        #expect(WeeklyLimitSeries.hoverDate(now, in: day, reach: 10) == now)
         #expect(day.map(\.account.accountID) == ["a", "b"])
         #expect(day.map { $0.segments.flatMap { $0.map(\.percent) } } == [[40, 40, 2], [70]])
     }

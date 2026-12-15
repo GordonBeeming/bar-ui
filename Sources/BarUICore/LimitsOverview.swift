@@ -236,7 +236,6 @@ public final class LimitsOverview {
                 histories += try await archive.limitHistories(of: account.app, account: account.accountID, since: since)
             }
             let starts = try await archive.trackingStarts(since: since)
-            weeklySeries = WeeklyLimitSeries.series(from: histories, starts: starts)
             allEvents = OverviewEvent.timeline(
                 histories: histories,
                 limitEvents: try await archive.limitLifecycleEvents(since: since),
@@ -244,7 +243,9 @@ public final class LimitsOverview {
                 perkAvailable: try await archive.perkAvailableEvents(since: since),
                 gonePerks: goneEver.filter { perk in since.map { perk.goneAt >= $0 } ?? true }
             )
+            weeklySeries = WeeklyLimitSeries.series(from: histories, starts: starts)
         } catch {
+            weeklySeries = []
             problems.append(error.localizedDescription)
         }
 
