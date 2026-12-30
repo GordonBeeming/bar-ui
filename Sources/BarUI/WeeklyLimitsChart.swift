@@ -5,10 +5,11 @@ import SwiftUI
 struct WeeklyLimitsChart: View {
     let overview: LimitsOverview
     let now: Date
-    @Binding var range: TimeRange
+    let range: TimeRange
+    let events: ResetsChartData
 
     var body: some View {
-        WeeklyLimitsPlot(overview: overview, now: now, series: overview.weeklyLimits(range: range, now: now), range: $range)
+        WeeklyLimitsPlot(overview: overview, now: now, series: overview.weeklyLimits(range: range, now: now), range: range, events: events)
     }
 }
 
@@ -16,7 +17,8 @@ private struct WeeklyLimitsPlot: View {
     let overview: LimitsOverview
     let now: Date
     let series: [WeeklyLimitSeries]
-    @Binding var range: TimeRange
+    let range: TimeRange
+    let events: ResetsChartData
     @State private var selected: BarAppAccount?
     @State private var pointer: Date?
     @State private var plotWidth: CGFloat = 1_000
@@ -24,32 +26,55 @@ private struct WeeklyLimitsPlot: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             HStack {
-                Text("Weekly limits")
-                    .font(.title2.bold())
+                Text("Weekly limits used").font(.headline)
                 Spacer()
-                Picker("Overview range", selection: $range) {
-                    ForEach(TimeRange.allCases) { range in
-                        Text(range.label).tag(range)
-                    }
+                if !events.perks.isEmpty {
+                    Label("Perk change", systemImage: "diamond.fill").font(.caption)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
             }
 
-            if let earliest = series.compactMap({ $0.segments.first?.first?.date }).min() {
-                let start = range.start(now: now) ?? min(earliest, now.addingTimeInterval(-1))
+            let earliest = series.compactMap { $0.segments.first?.first?.date }.min()
+            if earliest != nil || !events.isEmpty {
+                let start = min(events.domain.lowerBound, earliest ?? now, now.addingTimeInterval(-1))
+                let span = start...events.domain.upperBound
                 let visible = series.filter { selected == nil || selected == $0.account }
+                let perks = events.perks.filter { selected == nil || selected == $0.account }
                 Chart {
+                    ForEach(events.bars) { reset in
+                        if selected == nil || selected == reset.account {
+                            RuleMark(x: .value("Reset", reset.date))
+                                .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 3]))
+                                .foregroundStyle(color(for: reset.account).opacity(0.35))
+                                .accessibilityLabel("\(overview.seriesLabel(of: reset.account)), \(reset.limitName) reset")
+                        }
+                    }
+                    ForEach(perks) { perk in
+                        PointMark(x: .value("Perk", perk.date), y: .value("Used", 110.0))
+                            .symbol(.diamond)
+                            .symbolSize(70)
+                            .foregroundStyle(color(for: perk.account))
+                            .accessibilityLabel("\(overview.seriesLabel(of: perk.account)), \(perk.title)")
+                            .accessibilityValue(perk.detail)
+                    }
                     ForEach(visible) { line in
                         marks(for: line)
                     }
-                    if let date = pointer {
-                        let reach = 5 * now.timeIntervalSince(start) / max(1, plotWidth)
-                        let pointer = WeeklyLimitSeries.hoverDate(date, in: visible, reach: reach)
-                        HoverRule(date: pointer, extent: start...now) {
+                    if let date = pointer, date <= now {
+                        let reach = 5 * span.upperBound.timeIntervalSince(start) / max(1, plotWidth)
+                        let nearby = events.moment(near: date, reach: reach, account: selected)
+                        let pointer = WeeklyLimitSeries.hoverDate(date, in: visible, reach: reach, event: nearby?.date)
+                        let moment = nearby?.date == pointer ? nearby : nil
+                        HoverRule(date: pointer, extent: span) {
                             ChartCallout {
                                 Text(pointer.formatted(date: .abbreviated, time: .shortened)).bold()
+                                ForEach(moment?.bars ?? []) { reset in
+                                    Text("\(overview.seriesLabel(of: reset.account)) · \(reset.limitName) reset")
+                                    Text("\(DisplayFormat.points(reset.unusedPercent)) unused")
+                                }
+                                ForEach(moment?.perks ?? []) { perk in
+                                    Text("\(overview.seriesLabel(of: perk.account)) · \(perk.title)")
+                                    Text(perk.detail)
+                                }
                                 ForEach(visible) { line in
                                     if let value = line.usage(at: pointer) {
                                         HStack {
@@ -68,9 +93,9 @@ private struct WeeklyLimitsPlot: View {
                     plot.onGeometryChange(for: CGFloat.self) { $0.size.width } action: { plotWidth = $0 }
                 }
                 .chartXSelection(value: $pointer)
-                .edgeSafeTimeAxis(unit: range.bucketComponent, span: start...now)
-                .chartXScale(domain: start...now)
-                .chartYScale(domain: 0...100)
+                .edgeSafeTimeAxis(unit: range.bucketComponent, span: span)
+                .chartXScale(domain: span)
+                .chartYScale(domain: 0...(perks.isEmpty ? 100 : 120))
                 .chartYAxis {
                     AxisMarks(values: [0, 50, 100]) { value in
                         AxisGridLine()
@@ -81,7 +106,7 @@ private struct WeeklyLimitsPlot: View {
                         }
                     }
                 }
-                .frame(height: 180)
+                .frame(height: 220)
 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 245), alignment: .leading)], alignment: .leading) {
                     ForEach(series) { line in
@@ -111,7 +136,7 @@ private struct WeeklyLimitsPlot: View {
                 }
             } else {
                 ContentUnavailableView("No weekly limits in this range", systemImage: "chart.xyaxis.line")
-                    .frame(height: 180)
+                    .frame(height: 220)
             }
         }
         .onChange(of: range) { pointer = nil }

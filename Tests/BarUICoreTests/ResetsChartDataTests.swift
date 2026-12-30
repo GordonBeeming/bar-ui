@@ -125,6 +125,20 @@ struct ResetsChartDataTests {
         #expect(moment?.date == Self.now.addingTimeInterval(-80 * 3_600))
     }
 
+    @Test("The weekly overlay snaps only to visible resets within pointer reach")
+    func filteredHover() throws {
+        let events = Self.timeline(resets: [
+            Self.reset(Self.weekly, app: .codexBar, used: 20, hoursAgo: 5),
+            Self.reset(Self.weekly, app: .claudeBar, used: 40, hoursAgo: 5)
+        ])
+        let data = ResetsChartData(events: events, range: .week, now: Self.now)
+        let date = try #require(data.bars.first?.date)
+        let selected = BarAppAccount(app: .codexBar)
+        let moment = data.moment(near: date.addingTimeInterval(4), reach: 5, account: selected)
+        #expect(moment?.bars.map(\.account) == [selected])
+        #expect(data.moment(near: date.addingTimeInterval(6), reach: 5, account: selected) == nil)
+    }
+
     @Test("Hovering far from every mark picks nothing")
     func nothingNearby() {
         let events = Self.timeline(resets: [Self.reset(Self.weekly, app: .codexBar, used: 2, hoursAgo: 5)])

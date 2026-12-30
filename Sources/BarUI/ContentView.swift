@@ -14,6 +14,7 @@ struct ContentView: View {
 
     static let home = FileManager.default.homeDirectoryForCurrentUser
 
+    @AppStorage("chartTimeRange") private var range: TimeRange = .week
     @State private var selection: SidebarItem? = .initial
     /// Owned by the app so the Menu Bar Preview reads the same statuses.
     let monitor: BarAppMonitor
@@ -39,7 +40,23 @@ struct ContentView: View {
             }
             .navigationSplitViewColumnWidth(min: 200, ideal: 270, max: 360)
         } detail: {
-            detail(for: selection ?? .initial)
+            let item = selection ?? .initial
+            VStack(spacing: 0) {
+                if item != .archive(.imports), archive.overview != nil {
+                    Picker("Time range", selection: $range) {
+                        ForEach(TimeRange.allCases) { option in
+                            Text(option.label).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .padding(.horizontal, 32)
+                    .padding(.top, 12)
+                }
+                detail(for: item)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
         .task {
             await pollBarApps()
@@ -161,7 +178,8 @@ struct ContentView: View {
             remote: remote,
             skipped: archive.overview?.skippedRecords[account.app],
             history: archive.history,
-            overview: archive.overview
+            overview: archive.overview,
+            range: range
         )
     }
 
@@ -169,13 +187,13 @@ struct ContentView: View {
     private func detail(for item: SidebarItem) -> some View {
         switch item {
         case .overview:
-            OverviewView(overview: archive.overview, archiveFailure: archive.failure)
+            OverviewView(overview: archive.overview, archiveFailure: archive.failure, range: range)
         case .barApp(let app):
             barAppPage(for: BarAppAccount(app: app), title: app.displayName)
         case .account(let account):
             barAppPage(for: account, title: archive.overview?.seriesLabel(of: account) ?? account.app.displayName)
         case .archive(.events):
-            ResetsAndPerksPageView(overview: archive.overview, archiveFailure: archive.failure)
+            ResetsAndPerksPageView(overview: archive.overview, archiveFailure: archive.failure, range: range)
         case .archive(.imports):
             PlaceholderPageView(item: item)
         }

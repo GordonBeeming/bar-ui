@@ -16,6 +16,7 @@ struct BarAppPageView: View {
     let history: LimitHistoryModel?
     /// Nil when the Archive couldn't be opened.
     let overview: LimitsOverview?
+    let range: TimeRange
 
     private var app: BarApp {
         account.app
@@ -80,10 +81,10 @@ struct BarAppPageView: View {
         if let history {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    LimitHistorySection(account: account, model: history, step: overview?.colorStep(of: account) ?? 0)
+                    LimitHistorySection(account: account, model: history, step: overview?.colorStep(of: account) ?? 0, range: range)
                         .id(account)
                     if let overview {
-                        ModelTokensSection(account: account, overview: overview)
+                        ModelTokensSection(account: account, overview: overview, range: range)
                         PerksSectionView(
                             app: app,
                             available: overview.availablePerks(of: account),

@@ -15,23 +15,11 @@ struct LimitHistorySection: View {
     /// Which shade of the Bar App's colour this Account is drawn in.
     var step = 0
 
-    @State private var range: TimeRange = .week
+    let range: TimeRange
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Limits")
-                    .font(.title3.weight(.semibold))
-                Spacer()
-                Picker("Range", selection: $range) {
-                    ForEach(TimeRange.allCases) { range in
-                        Text(range.label).tag(range)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-            }
+            Text("Limits").font(.title3.weight(.semibold))
 
             if let problem = model.problem {
                 Label(problem, systemImage: "exclamationmark.triangle")
