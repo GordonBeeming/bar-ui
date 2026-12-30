@@ -6,7 +6,7 @@ struct OverviewView: View {
     let overview: LimitsOverview?
     let archiveFailure: String?
 
-    @State private var range: TimeRange = .week
+    let range: TimeRange
     /// Who this view is to the overview, which reads as far back as the
     /// longest range any view shows.
     @State private var viewer = UUID()
@@ -56,13 +56,13 @@ struct OverviewView: View {
                         ProblemLabel(problem: problem)
                     }
                     LimitsStrip(cards: cards, overview: overview)
-                    WeeklyLimitsChart(overview: overview, now: now, range: $range)
                     TokensSection(overview: overview, now: now, range: range)
                     ResetsAndPerksSection(
                         overview: overview,
                         events: overview.events(range: range, now: now),
                         range: range,
                         now: now,
+                        presentation: .weeklyUsage,
                         tokensDomain: overview.tokenUsage(range: range, now: now).timeDomain(component: range.bucketComponent)
                     )
                 }

@@ -6,26 +6,14 @@ struct ModelTokensSection: View {
     let account: BarAppAccount
     let overview: LimitsOverview
 
-    @State private var range: TimeRange = .week
+    let range: TimeRange
     /// Who this view is to the overview, which reads as far back as the
     /// longest range any view shows.
     @State private var viewer = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Tokens by model")
-                    .font(.title2.bold())
-                Spacer()
-                Picker("Range", selection: $range) {
-                    ForEach(TimeRange.allCases) { range in
-                        Text(range.label).tag(range)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-            }
+            Text("Tokens by model").font(.title2.bold())
 
             // Samples arrive every few minutes, so the range only needs to
             // slide that often.

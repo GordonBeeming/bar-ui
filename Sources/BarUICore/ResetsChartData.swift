@@ -90,7 +90,13 @@ public struct ResetsChartData: Sendable, Equatable {
     /// The marks at the instant nearest `date`, if one is within 3% of the
     /// chart's span; further than that the pointer isn't on anything.
     public func moment(near date: Date) -> Moment? {
-        let reach = domain.upperBound.timeIntervalSince(domain.lowerBound) * 0.03
+        moment(near: date, reach: domain.upperBound.timeIntervalSince(domain.lowerBound) * 0.03, account: nil)
+    }
+
+    /// The usage overlay snaps only to visible events within a few screen points.
+    public func moment(near date: Date, reach: TimeInterval, account: BarAppAccount?) -> Moment? {
+        let bars = account.map { selected in self.bars.filter { $0.account == selected } } ?? self.bars
+        let perks = account.map { selected in self.perks.filter { $0.account == selected } } ?? self.perks
         let dates = bars.map(\.date) + perks.map(\.date)
         guard let nearest = dates.min(by: { abs($0.timeIntervalSince(date)) < abs($1.timeIntervalSince(date)) }),
               abs(nearest.timeIntervalSince(date)) <= reach else {

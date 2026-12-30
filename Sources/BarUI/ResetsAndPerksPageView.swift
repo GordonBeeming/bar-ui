@@ -1,15 +1,13 @@
 import BarUICore
 import SwiftUI
 
-/// Every reset, Perk change and Tracking change in the Archive. The Overview
-/// shows the same section for its range; this page opens on All time so
-/// nothing older is out of reach.
+/// The Archive keeps the unused share of each reset visible alongside the event list.
 struct ResetsAndPerksPageView: View {
     /// Nil when the Archive couldn't be opened; `archiveFailure` says why.
     let overview: LimitsOverview?
     let archiveFailure: String?
 
-    @State private var range: TimeRange = .all
+    let range: TimeRange
     /// Who this view is to the overview, which reads as far back as the
     /// longest range any view shows.
     @State private var viewer = UUID()
@@ -30,8 +28,8 @@ struct ResetsAndPerksPageView: View {
                                 events: overview.events(range: range, now: context.date),
                                 range: range,
                                 now: context.date,
-                                tokensDomain: nil,
-                                rangeSelection: $range
+                                presentation: .unusedAtReset,
+                                tokensDomain: nil
                             )
                         }
                         .padding(.horizontal, 32)

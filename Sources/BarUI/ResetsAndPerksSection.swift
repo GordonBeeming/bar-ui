@@ -1,19 +1,18 @@
 import BarUICore
 import SwiftUI
 
-/// The Bar Apps' resets and Perk changes in the range the Overview is showing:
-/// a chart of how much each Window left unused, then the list, newest first,
-/// which also carries Limits running low and Tracking changes.
 struct ResetsAndPerksSection: View {
+    enum Presentation {
+        case weeklyUsage, unusedAtReset
+    }
+
     let overview: LimitsOverview
     let events: [OverviewEvent]
     let range: TimeRange
     let now: Date
+    let presentation: Presentation
     /// The Tokens chart's span, so this chart's days sit under the same days.
     let tokensDomain: ClosedRange<Date>?
-    /// The page's own range control; nil on the Overview, where all
-    /// charts share a range.
-    var rangeSelection: Binding<TimeRange>?
 
     private var shown: [OverviewEvent] {
         OverviewEvent.hidingShortWindowResets(events)
@@ -22,29 +21,20 @@ struct ResetsAndPerksSection: View {
     var body: some View {
         let events = shown
         let chart = ResetsChartData(events: events, range: range, now: now, alignedTo: tokensDomain)
-        let series = ResetsChartSeries.all(in: overview)
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Resets & Perks")
-                    .font(.headline)
-                Spacer()
-                if let rangeSelection {
-                    Picker("Range", selection: rangeSelection) {
-                        ForEach(TimeRange.allCases) { range in
-                            Text(range.label).tag(range)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
-                    .fixedSize()
-                }
-            }
+            Text("Resets & Perks").font(.headline)
 
-            if !chart.isEmpty {
+            if presentation == .weeklyUsage || !chart.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
-                    ResetsChartLegend(series: series)
-                    ResetsChart(data: chart, unit: range.bucketComponent, series: series)
-                        .frame(height: 220)
+                    switch presentation {
+                    case .weeklyUsage:
+                        WeeklyLimitsChart(overview: overview, now: now, range: range, events: chart)
+                    case .unusedAtReset:
+                        let series = ResetsChartSeries.all(in: overview)
+                        ResetsChartLegend(series: series)
+                        ResetsChart(data: chart, unit: range.bucketComponent, series: series)
+                            .frame(height: 220)
+                    }
                 }
                 .padding(18)
                 .background(.background, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
